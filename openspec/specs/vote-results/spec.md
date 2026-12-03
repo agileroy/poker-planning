@@ -13,6 +13,11 @@ Après la révélation, la salle SHALL afficher les résultats des votes des par
 - **WHEN** la salle s'affiche
 - **THEN** aucune répartition, médiane ni message de consensus n'est visible
 
+#### Scenario: Récapitulatif amené à l'écran à la révélation
+- **GIVEN** un participant dont l'écran ne montre pas entièrement les résultats (par exemple resté sur ses cartes, en bas de la page)
+- **WHEN** les votes sont révélés, par lui ou par un autre participant
+- **THEN** la page défile jusqu'aux résultats (sans animation si l'utilisateur a demandé de réduire les animations), et ne bouge pas si les résultats sont déjà entièrement visibles ou à l'ouverture d'une salle déjà révélée
+
 ### Requirement: Répartition des votes
 La répartition SHALL s'afficher sous forme d'histogramme, sans pseudos : une colonne par cran de l'échelle 0, 1, 2, 3, 5, 8, du plus petit au plus grand vote chiffré joué, bornes comprises. Les crans non joués entre ces bornes SHALL apparaître avec 0 vote (trait plat) ; les crans en dehors MUST NOT apparaître. Les cartes `?` et ciseaux, si elles ont été jouées, SHALL suivre l'échelle, séparées d'elle, et ne pas apparaître sinon. Chaque colonne SHALL indiquer son nombre de votes ; sa hauteur est proportionnelle à ce nombre, et la ou les cartes les plus jouées SHALL ressortir en couleur pleine. Quand l'histogramme compte au moins deux crans chiffrés, un repère « médiane » SHALL se placer sur la colonne de la médiane, ou à mi-chemin entre les deux colonnes du milieu quand elle tombe entre deux cartes. Chaque colonne SHALL avoir un libellé accessible (« 2 : 4 votes »).
 

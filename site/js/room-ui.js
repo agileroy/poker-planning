@@ -412,7 +412,8 @@ export async function startRoom(store, roomId, { sweepMs = SWEEP_MS, heartbeatMs
     if (view.me) seenInRoom = true;
 
     // Courte vibration à la révélation (téléphones qui le permettent), jamais au premier rendu.
-    if (wasRevealed === false && view.revealed) {
+    const justRevealed = wasRevealed === false && view.revealed;
+    if (justRevealed) {
       try { navigator.vibrate?.(150); } catch { /* API absente ou refusée */ }
       highlightNewRound();
       if (view.results?.consensus) launchConfetti();
@@ -554,7 +555,20 @@ export async function startRoom(store, roomId, { sweepMs = SWEEP_MS, heartbeatMs
       $('scissors-alert').hidden = results.scissorsCount === 0;
       $('scissors-text').textContent = results.scissorsCount > 1
         ? `${results.scissorsCount} cartes ciseaux jouées.` : '1 carte ciseaux jouée.';
+      // À la révélation, amène le récapitulatif à l'écran de chacun (resté sur les cartes, plus bas).
+      if (justRevealed) showResults();
     }
+  }
+
+  /** Fait défiler la page jusqu'aux résultats s'ils ne sont pas entièrement visibles. */
+  function showResults() {
+    const panel = $('results');
+    requestAnimationFrame(() => {
+      const { top, bottom } = panel.getBoundingClientRect();
+      if (top >= 0 && bottom <= window.innerHeight) return;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      panel.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    });
   }
 
   // ---------------------------------------------------------------- Arrivée
