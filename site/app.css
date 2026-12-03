@@ -464,6 +464,7 @@ main { max-width: 960px; margin: 0 auto; padding: 0 16px 32px; }
 
 /* ---------------------------------------------------------------- Résultats */
 
+.results { scroll-margin-top: 16px; }
 .results h2 { margin-bottom: 12px; }
 .results-grid { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; }
 .stat { display: grid; gap: 4px; }
