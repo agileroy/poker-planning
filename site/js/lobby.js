@@ -107,6 +107,11 @@ export function startLobby(store, route) {
     toast(SAVE_FAILED, 'error');
   });
   $('room-input').addEventListener('input', () => { $('room-error').textContent = ''; });
+  // Bouton du bandeau d'accueil : amène au formulaire de création et place le curseur dans le nom.
+  $('hero-cta').addEventListener('click', () => {
+    $('room-form').scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+    $('room-input').focus({ preventScroll: true });
+  });
 
   store.onRooms((next) => {
     rooms = next;

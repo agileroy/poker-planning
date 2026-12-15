@@ -51,17 +51,47 @@
     </section>
 
     <!-- Liste des salles -->
-    <section class="screen page" id="screen-rooms" hidden>
-      <h1 class="page-title">Salles</h1>
-      <ul class="room-list" id="room-list"></ul>
-      <p class="empty" id="rooms-empty">Aucune salle pour l'instant. Créez celle de votre équipe ci-dessous.</p>
-      <h2 class="section-title">Nouvelle salle</h2>
-      <form class="add-form" id="room-form" novalidate>
-        <label class="visually-hidden" for="room-input">Nom de la salle</label>
-        <input id="room-input" maxlength="50" autocomplete="off" placeholder="Nom de la salle (équipe)" aria-describedby="room-error">
-        <button type="submit" class="button button-primary">Créer la salle</button>
-      </form>
-      <p class="error" id="room-error" role="alert"></p>
+    <section class="screen" id="screen-rooms" hidden>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-text">
+          <span class="hero-kicker"><span class="hero-dot" aria-hidden="true"></span>Estimation en équipe · sans compte</span>
+          <h1 class="hero-title" id="hero-title">Estimez ensemble, <em>parlez des écarts</em>.</h1>
+          <p class="hero-lede">Chacun choisit sa carte en secret, puis tout le monde révèle en même temps. L'outil donne la médiane et repère les écarts : ceux qui ont voté le plus bas et le plus haut expliquent leur choix, et l'équipe s'aligne.</p>
+          <ol class="hero-steps">
+            <li><span class="hs-num" aria-hidden="true">1</span><span><strong>Créez la salle</strong> de votre équipe, une fois pour toutes.</span></li>
+            <li><span class="hs-num" aria-hidden="true">2</span><span><strong>Partagez le lien</strong> ou le QR code : chacun vote depuis son téléphone.</span></li>
+            <li><span class="hs-num" aria-hidden="true">3</span><span><strong>Révélez</strong>, discutez des écarts, revotez si besoin.</span></li>
+          </ol>
+          <button type="button" class="button button-primary button-big" id="hero-cta">Créer la salle de mon équipe</button>
+        </div>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="hv-table">
+            <span class="hv-card hv-low" style="--r:-18deg;--x:-118px;--y:22px">3</span>
+            <span class="hv-card" style="--r:-9deg;--x:-60px;--y:6px">5</span>
+            <span class="hv-card hv-median" style="--r:0deg;--x:0px;--y:0px">5</span>
+            <span class="hv-card" style="--r:9deg;--x:60px;--y:6px">5</span>
+            <span class="hv-card hv-high" style="--r:18deg;--x:118px;--y:22px">8</span>
+          </div>
+          <div class="hv-results">
+            <span class="hv-chip hv-chip-median">Médiane <b>5</b></span>
+            <span class="hv-chip hv-chip-gap">Écart 3 ↔ 8 : on en parle ?</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="page rooms-block">
+        <h2 class="section-title rooms-title">Les salles des équipes</h2>
+        <p class="page-intro">Chaque équipe garde sa salle et son lien d'une session à l'autre.</p>
+        <ul class="room-list" id="room-list"></ul>
+        <p class="empty" id="rooms-empty">Aucune salle pour l'instant. Créez celle de votre équipe ci-dessous.</p>
+        <h2 class="section-title">Nouvelle salle</h2>
+        <form class="add-form" id="room-form" novalidate>
+          <label class="visually-hidden" for="room-input">Nom de la salle</label>
+          <input id="room-input" maxlength="50" autocomplete="off" placeholder="Nom de la salle (équipe)" aria-describedby="room-error">
+          <button type="submit" class="button button-primary">Créer la salle</button>
+        </form>
+        <p class="error" id="room-error" role="alert"></p>
+      </div>
     </section>
 
     <!-- Corbeille -->
