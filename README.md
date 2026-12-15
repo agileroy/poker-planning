@@ -23,6 +23,10 @@ Cartes : `?` · `0` · `1` · `2` · `3` · `5` · `8` · ✂️ (ciseaux : stor
 
 Le VPN de l'entreprise (proxy Zscaler) bloque GitHub Pages et Firebase : rejoindre la salle depuis un téléphone, hors VPN.
 
+## Tuto vidéo
+
+Un tuto vidéo de 1 min 15, avec sous-titres, est intégré à l'accueil (`site/video/`) : créer la salle, voter, révéler, parler des écarts.
+
 ## Architecture
 
 Site statique (HTML/CSS/JavaScript, sans build) publié sur GitHub Pages ; l'état partagé des salles est dans Firebase Realtime Database (connexion anonyme), sous `rooms/<code>`, les noms réservés sous `roomNames`.
