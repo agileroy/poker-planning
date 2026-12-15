@@ -50,3 +50,9 @@ Chaque push sur `main` lance les tests, publie les règles de la base puis publi
 ## Méthode
 
 Le projet suit le développement piloté par les spécifications avec [OpenSpec](https://github.com/Fission-AI/OpenSpec) : `openspec/specs/` décrit le comportement attendu, `openspec/changes/` les changements en cours. Commandes Claude Code : `/opsx:explore`, `/opsx:propose`, `/opsx:apply`, `/opsx:archive`.
+
+## Vos salles
+
+L'accueil ne liste que les salles **créées, ouvertes ou retrouvées sur cet appareil** (mémorisées dans le navigateur, clé `poker-planning.my-rooms`) : les salles des autres équipes n'y apparaissent plus, la corbeille non plus. Une salle reste accessible par son lien ; « Retrouver une salle » l'ajoute à la liste à partir de son nom exact. « Retirer » l'enlève de la liste de cet appareil sans la supprimer.
+
+C'est une confidentialité d'affichage : la base reste lisible par l'application (il faut connaître tous les noms pour garantir leur unicité).

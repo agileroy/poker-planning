@@ -6,6 +6,7 @@
 import { parseHash } from './poker-core.js?v=__VERSION__';
 import { $, showScreen, showFatal, showFlash, closeDialogsOnBackdrop } from './widgets.js?v=__VERSION__';
 import { startLobby } from './lobby.js?v=__VERSION__';
+import { rememberRoom } from './my-rooms.js?v=__VERSION__';
 import { startRoom } from './room-ui.js?v=__VERSION__';
 
 export { showFatal };
@@ -27,7 +28,7 @@ export async function startApp(store) {
     await store.start();
   } catch (error) {
     console.error('Connexion Firebase refusée :', error?.code ?? error);
-    showFatal('Impossible de se connecter au service temps réel. Vérifiez votre connexion, puis rechargez la page.');
+    showFatal('Service temps réel injoignable : vérifiez votre réseau (le VPN de l\'entreprise peut le bloquer) ou ouvrez l\'outil depuis votre téléphone, puis rechargez la page.');
     return;
   }
 
@@ -61,6 +62,7 @@ export async function startApp(store) {
   });
 
   if (initial.name === 'room') {
+    rememberRoom(initial.roomId);
     store.useRoom(initial.roomId);
     room = await startRoom(store, initial.roomId);
   } else if (initial.name === 'missing') {

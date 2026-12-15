@@ -707,9 +707,9 @@ a.brand { color: inherit; text-decoration: none; }
 /* Liste des salles : lien de la salle et bouton de copie sur la même ligne. */
 .room-row { display: flex; align-items: stretch; gap: 8px; }
 .room-row .room-link { flex: 1; min-width: 0; }
-.room-row .copy-link { flex: none; align-self: center; }
+.room-row .copy-link, .room-row .forget-room { flex: none; align-self: center; }
 @media (max-width: 479px) {
-  .room-row .copy-link { padding: 6px 10px; }
+  .room-row .copy-link, .room-row .forget-room { padding: 6px 10px; }
 }
 
 /* ---------------------------------------------------------------- Accueil : bandeau de présentation */

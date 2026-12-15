@@ -199,6 +199,20 @@ export function roomNameConflict(rooms, name, exceptId = null) {
   return taken.deletedAt === null ? ROOM_MESSAGES.taken(taken.name) : ROOM_MESSAGES.takenInTrash(taken.name);
 }
 
+/** Salle (active ou à la corbeille) dont le nom correspond exactement, casse et espaces ignorés ; sinon null. */
+export function findRoomByName(rooms, name) {
+  const key = roomNameKey(name);
+  if (!key) return null;
+  const { active, trash } = buildRoomsView(rooms);
+  return [...active, ...trash].find((r) => roomNameKey(r.name) === key) ?? null;
+}
+
+/** Ne garder, d'une vue des salles, que celles connues de cet appareil. */
+export function onlyMine(view, ids) {
+  const mine = new Set(ids);
+  return { active: view.active.filter((r) => mine.has(r.id)), trash: view.trash.filter((r) => mine.has(r.id)) };
+}
+
 /** « Personne », « 1 présent », « 3 présents ». */
 export function presentLabel(count) {
   if (!count) return 'Personne';

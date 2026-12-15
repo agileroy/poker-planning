@@ -1,8 +1,9 @@
 // Liste des salles, création et corbeille. Ne parle à Firebase qu'à travers le store.
 import {
   buildRoomsView, validateRoomName, roomNameConflict, newRoomId, presentLabel, roomHash,
-  createRoomUpdate, restoreRoomUpdate, purgeRoomUpdate,
+  createRoomUpdate, restoreRoomUpdate, purgeRoomUpdate, findRoomByName, onlyMine,
 } from './poker-core.js?v=__VERSION__';
+import { myRoomIds, rememberRoom, forgetRoom } from './my-rooms.js?v=__VERSION__';
 import { $, h, APP_NAME, SAVE_FAILED, showScreen, showFatal, toast, ask, roomUrl, copyText } from './widgets.js?v=__VERSION__';
 
 export function startLobby(store, route) {
@@ -21,8 +22,10 @@ export function startLobby(store, route) {
     });
   }
 
+  const view = () => onlyMine(buildRoomsView(rooms), myRoomIds());
+
   function renderRooms() {
-    const { active } = buildRoomsView(rooms);
+    const { active } = view();
     $('room-list').replaceChildren(...active.map((r) => h('li', { class: 'room-row' },
       h('a', { href: roomHash(r.id), class: 'room-link' },
         h('span', { class: 'room-name' }, r.name),
@@ -36,13 +39,20 @@ export function startLobby(store, route) {
           if (await copyText(url)) toast(`Lien de « ${r.name} » copié.`);
           else toast(`Copie impossible : ${url}`, 'error');
         },
-      }, 'Copier le lien'))));
+      }, 'Copier le lien'),
+      h('button', {
+        type: 'button',
+        class: 'button button-ghost button-small forget-room',
+        'aria-label': `Retirer « ${r.name} » de cette liste`,
+        title: 'Retirer de cette liste (la salle n\'est pas supprimée)',
+        onclick: () => { forgetRoom(r.id); renderRooms(); toast(`« ${r.name} » retirée de votre liste. Son lien fonctionne toujours.`); },
+      }, 'Retirer'))));
     $('rooms-empty').hidden = active.length > 0;
     showScreen('rooms');
   }
 
   function renderTrash() {
-    const { trash } = buildRoomsView(rooms);
+    const { trash } = view();
     const dateFmt = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' });
     $('trash-list').replaceChildren(...trash.map((r) => h('li', {},
       h('div', {},
@@ -99,6 +109,7 @@ export function startLobby(store, route) {
       const id = newRoomId(taken);
       if (await store.apply(createRoomUpdate(id, checked.name))) {
         input.value = '';
+        rememberRoom(id);
         location.hash = roomHash(id);
         return;
       }
@@ -107,6 +118,19 @@ export function startLobby(store, route) {
     toast(SAVE_FAILED, 'error');
   });
   $('room-input').addEventListener('input', () => { $('room-error').textContent = ''; });
+  // Retrouver une salle existante par son nom exact : elle rejoint alors la liste de cet appareil.
+  $('find-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const input = $('find-input');
+    const found = findRoomByName(rooms, input.value);
+    if (!found) { $('find-error').textContent = 'Aucune salle ne porte ce nom. Vérifiez l\'orthographe, ou demandez le lien à votre équipe.'; input.focus(); return; }
+    rememberRoom(found.id);
+    input.value = '';
+    $('find-error').textContent = '';
+    if (found.deletedAt !== null) { toast(`« ${found.name} » est dans la corbeille : vous pouvez la restaurer.`); location.hash = '#/trash'; render(); return; }
+    location.hash = roomHash(found.id);
+  });
+  $('find-input').addEventListener('input', () => { $('find-error').textContent = ''; });
   // Bouton du bandeau d'accueil : amène au formulaire de création et place le curseur dans le nom.
   $('hero-cta').addEventListener('click', () => {
     $('room-form').scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
