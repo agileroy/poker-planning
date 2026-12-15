@@ -767,3 +767,12 @@ a.brand { color: inherit; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .hv-card { animation: none; } }
 @media (max-width: 420px) { .hv-card { width: 64px; margin-left: -32px; font-size: 1.6rem; } .hv-table { height: 160px; transform: scale(.82); } }
 .hero { --hero-em: var(--gap-fill); --hero-warm: var(--gap-fill); }
+
+/* Lien vers la boîte à outils, dans l'en-tête de chaque outil */
+.toolbox-link {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  padding: 6px 10px; border: 1px solid transparent; border-radius: 999px;
+  color: inherit; font-size: 14px; font-weight: 600; text-decoration: none; opacity: .8;
+}
+.toolbox-link:hover, .toolbox-link:focus-visible { opacity: 1; border-color: currentColor; }
+@media (max-width: 560px) { .toolbox-link span { display: none; } .toolbox-link { padding: 8px; } }
