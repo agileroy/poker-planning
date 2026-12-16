@@ -14,4 +14,4 @@
 ## 4. Publication
 
 - [x] 4.1 Mettre à jour `README.md`.
-- [ ] 4.2 Merger sur `main` en dehors d'une séance en cours, puis vérifier le job `rules` et le site ; archiver ce changement.
+- [x] 4.2 Merger sur `main`, puis vérifier le job `rules` et le site. Fait le 16 décembre 2026 (merge 5daefb6, PR #14) : règles « released successfully », site publié.
