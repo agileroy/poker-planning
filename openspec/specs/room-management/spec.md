@@ -14,7 +14,7 @@ Le site SHALL proposer plusieurs salles de poker planning. Chaque salle SHALL av
 - **THEN** Marc ne voit ni Julie, ni son vote, ni la révélation, et ses propres cartes restent cachées
 
 ### Requirement: Lister les salles
-L'adresse du site SHALL ouvrir la liste des salles actives, triée par ordre alphabétique sans tenir compte de la casse ni des accents, avec pour chacune le nombre de participants présents (« 3 présents », « Personne »). Chaque salle de la liste SHALL ouvrir la salle. La liste SHALL se mettre à jour sans recharger la page quand une salle est créée, renommée, mise à la corbeille ou restaurée, ou quand ses présents changent. Sans salle, la page SHALL inviter à créer la première.
+L'adresse du site SHALL ouvrir la liste des salles actives créées, ouvertes ou retrouvées sur cet appareil, triée par ordre alphabétique sans tenir compte de la casse ni des accents, avec pour chacune le nombre de participants présents (« 3 présents », « Personne »). Chaque salle de la liste SHALL ouvrir la salle. La liste SHALL se mettre à jour sans recharger la page quand une salle est créée, renommée, mise à la corbeille ou restaurée, ou quand ses présents changent. Les salles des autres MUST NOT y apparaître ni être téléchargées. « Retrouver une salle » SHALL ajouter à la liste la salle dont le nom correspond exactement (casse, accents et espaces en trop ignorés). Sans salle, la page SHALL inviter à en ouvrir, en retrouver ou en créer une.
 
 #### Scenario: Ouvrir une salle
 - **GIVEN** les salles « Produit » et « Tech »
@@ -31,7 +31,7 @@ Le site SHALL permettre de créer une salle avec un nom de 1 à 50 caractères. 
 
 #### Scenario: Création réussie
 - **WHEN** un utilisateur crée la salle « Produit »
-- **THEN** la salle « Produit » s'ouvre, et elle apparaît dans la liste des salles de tous les navigateurs
+- **THEN** la salle « Produit » s'ouvre, et elle apparaît dans la liste des salles de cet appareil
 
 #### Scenario: Nom déjà utilisé
 - **GIVEN** une salle « Été » existe
@@ -39,9 +39,14 @@ Le site SHALL permettre de créer une salle avec un nom de 1 à 50 caractères. 
 - **THEN** la création est refusée avec le message « Une salle « Été » existe déjà. »
 
 #### Scenario: Nom réservé par une salle de la corbeille
-- **GIVEN** la salle « Produit » est dans la corbeille
+- **GIVEN** la salle « Produit » est dans la corbeille, et connue de cet appareil
 - **WHEN** un utilisateur crée la salle « Produit »
 - **THEN** la création est refusée avec le message « Une salle « Produit » existe déjà dans la corbeille. »
+
+#### Scenario: Nom réservé par une salle d'un autre appareil
+- **GIVEN** une salle « Produit » existe, active ou dans la corbeille, mais n'est pas connue de cet appareil
+- **WHEN** un utilisateur crée la salle « Produit »
+- **THEN** la création est refusée avec le message « Une salle « Produit » existe déjà. Si c'est la vôtre, retrouvez-la avec « Retrouver une salle » ; sinon, choisissez un autre nom. », sans mentionner la corbeille
 
 #### Scenario: Nom vide
 - **WHEN** un utilisateur crée une salle dont le nom ne contient que des espaces
@@ -121,3 +126,16 @@ Chaque salle de la liste SHALL proposer un bouton « Copier le lien » qui, en u
 - **GIVEN** la salle « Produit » dans la liste
 - **WHEN** un utilisateur clique sur son bouton « Copier le lien »
 - **THEN** l'adresse de la salle est dans le presse-papiers, la confirmation s'affiche, et la liste reste affichée
+
+### Requirement: Administration
+Une page d'administration (`admin.html`) SHALL lister toutes les salles, actives et dans la corbeille, avec un filtre par nom, et permettre de les mettre à la corbeille, de les restaurer ou de les supprimer définitivement après confirmation. Elle SHALL demander une connexion Google par fenêtre pop-up, et seuls les comptes inscrits dans `admins` avec la valeur `true` SHALL voir les salles. L'inscription d'un administrateur MUST se faire dans la console Firebase : l'application MUST NOT pouvoir écrire dans `admins`.
+
+#### Scenario: Compte administrateur
+- **GIVEN** un compte Google inscrit dans `admins`
+- **WHEN** il se connecte sur la page d'administration
+- **THEN** toutes les salles s'affichent, y compris celles qui ne sont connues d'aucun de ses appareils
+
+#### Scenario: Compte non inscrit
+- **GIVEN** un compte Google absent de `admins`
+- **WHEN** il se connecte sur la page d'administration
+- **THEN** la page affiche son identifiant et la marche à suivre pour l'inscrire, sans aucune salle

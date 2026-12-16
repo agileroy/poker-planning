@@ -17,11 +17,14 @@ test('fichier JSON formaté sur deux espaces', () => {
   assert.equal(text, `${JSON.stringify(JSON.parse(text), null, 2)}\n`);
 });
 
-test('projet dédié : seulement les salles et leurs noms, tout le reste est fermé', () => {
-  assert.deepEqual(Object.keys(rules).sort(), ['.read', '.write', 'roomNames', 'rooms']);
-  assert.equal(rules['.read'], false);
+test('projet dédié : seulement les salles, leurs noms et les administrateurs, tout le reste est fermé', () => {
+  assert.deepEqual(Object.keys(rules).sort(), ['.read', '.write', 'admins', 'roomNames', 'rooms']);
+  assert.equal(rules['.read'], "auth != null && root.child('admins').child(auth.uid).val() === true");
   assert.equal(rules['.write'], false);
-  assert.equal(rules.rooms['.read'], 'auth != null');
+  assert.equal(rules.rooms['.read'], undefined, 'personne ne liste les salles');
+  assert.equal(rules.rooms.$roomId['.read'], 'auth != null');
+  assert.equal(rules.roomNames['.read'], undefined, 'personne ne liste les noms réservés');
+  assert.equal(rules.roomNames.$key['.read'], 'auth != null');
 });
 
 test('firebase.json publie ce fichier dans le projet du poker planning', async () => {
