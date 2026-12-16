@@ -113,6 +113,7 @@ test('écritures : création, renommage, corbeille, restauration, suppression d�
     'rooms/r1/votes': null,
     'rooms/r1/participants': null,
     'rooms/r1/pseudos': null,
+    'rooms/r1/story': null,
   });
   assert.deepEqual(restoreRoomUpdate('r1'), { 'rooms/r1/deletedAt': null });
   assert.deepEqual(purgeRoomUpdate({ id: 'r1', name: 'Été' }), { 'rooms/r1': null, 'roomNames/ete': null });
