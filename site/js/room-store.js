@@ -1,9 +1,13 @@
-// Seul module qui parle à Firebase : connexion anonyme, liste des salles, présence, pseudo et votes.
-// Les règles de sécurité (database.rules.json) appliquent les mêmes contraintes côté base.
+// Seul module qui parle à Firebase : connexion, salles, présence, pseudo et votes.
+// Les règles de sécurité (database.rules.json) appliquent les mêmes contraintes côté base :
+// une salle ne se lit que par son identifiant (son lien), un nom réservé que par sa clé exacte,
+// et seule l'administration peut lister toutes les salles.
 // Une page ouvre au plus une salle (`useRoom`) : changer de salle recharge la page.
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
-import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+import {
+  getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut,
+} from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
 import {
   getDatabase, ref, onValue, get, push, set, update, remove, onDisconnect, runTransaction, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js';
@@ -30,7 +34,10 @@ export function createRoomStore(firebaseConfig) {
   const myConnections = [];
   let serverOffset = 0;
 
-  /** Connexion anonyme : l'identifiant est conservé par le navigateur (rechargements, onglets). */
+  /**
+   * Connexion : reprend la session du navigateur (anonyme, ou Google pour l'administration),
+   * sinon connexion anonyme. L'identifiant est conservé par le navigateur (rechargements, onglets).
+   */
   function start() {
     return new Promise((resolve, reject) => {
       const stop = onAuthStateChanged(auth, (user) => {
@@ -39,9 +46,10 @@ export function createRoomStore(firebaseConfig) {
           uid = user.uid;
           onValue(ref(db, '.info/serverTimeOffset'), (snap) => { serverOffset = snap.val() ?? 0; });
           resolve(uid);
+        } else {
+          signInAnonymously(auth).catch(reject);
         }
       }, reject);
-      signInAnonymously(auth).catch(reject);
     });
   }
 
@@ -50,14 +58,58 @@ export function createRoomStore(firebaseConfig) {
     ROOM = `rooms/${roomId}`;
   }
 
-  /** Abonnement à toutes les salles (liste, corbeille) ; `callback(rooms)` à chaque changement. */
-  function onRooms(callback, onError) {
-    return onValue(ref(db, 'rooms'), (snapshot) => callback(snapshot.val() ?? {}), onError);
+  /** Abonnement à une salle par son identifiant (liste de l'accueil) ; `callback(raw | null)`. */
+  function watchRoom(roomId, callback, onError) {
+    return onValue(ref(db, `rooms/${roomId}`), (snapshot) => callback(snapshot.val()), onError);
   }
 
-  /** Lecture ponctuelle de toutes les salles (vérification d'un nom). */
-  function getRooms() {
-    return get(ref(db, 'rooms')).then((snapshot) => snapshot.val() ?? {});
+  /** Lecture ponctuelle d'une salle (null si elle n'existe pas). */
+  function getRoom(roomId) {
+    return get(ref(db, `rooms/${roomId}`)).then((snapshot) => snapshot.val());
+  }
+
+  /** Identifiant de la salle réservée sous cette clé de nom, ou null. */
+  function lookupName(key) {
+    return get(ref(db, `roomNames/${key}`)).then((snapshot) => (typeof snapshot.val() === 'string' ? snapshot.val() : null));
+  }
+
+  // ------------------------------------------------------------ Administration
+
+  /** `callback(user | null)` à chaque changement de compte. */
+  function onUser(callback) {
+    return onAuthStateChanged(auth, callback);
+  }
+
+  /**
+   * Connexion Google dans une fenêtre pop-up. Pas de repli par redirection : le site (github.io)
+   * et le domaine de connexion de Firebase (firebaseapp.com) diffèrent, et les navigateurs actuels
+   * perdent alors le résultat de la redirection sans erreur. Lève `popup-blocked` si la fenêtre
+   * est bloquée, `cancelled` si la personne la ferme.
+   */
+  async function signInWithGoogle() {
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+    } catch (error) {
+      if (error?.code === 'auth/popup-blocked' || error?.code === 'auth/operation-not-supported-in-this-environment') throw new Error('popup-blocked');
+      if (error?.code === 'auth/popup-closed-by-user' || error?.code === 'auth/cancelled-popup-request') throw new Error('cancelled');
+      throw error;
+    }
+  }
+
+  /** Déconnexion du compte Google, puis retour à une connexion anonyme. */
+  async function signOutAdmin() {
+    await signOut(auth);
+    await signInAnonymously(auth);
+  }
+
+  /** Le compte connecté est-il inscrit (valeur true) dans `admins` ? */
+  function isAdmin(accountUid) {
+    return get(ref(db, `admins/${accountUid}`)).then((snapshot) => snapshot.val() === true, () => false);
+  }
+
+  /** Abonnement à toutes les salles (réservé à l'administration par les règles). */
+  function onAllRooms(callback, onError) {
+    return onValue(ref(db, 'rooms'), (snapshot) => callback(snapshot.val() ?? {}), onError);
   }
 
   /**
@@ -197,7 +249,8 @@ export function createRoomStore(firebaseConfig) {
   }
 
   return {
-    start, useRoom, onRooms, getRooms, apply, serverNow, removeParticipants, stopPresence, touch, setObserver, setAutoReveal, onRoom, onConnection, claimPseudo, enter, changePseudo, vote, clearVote, reveal, newRound, leave,
+    start, useRoom, watchRoom, getRoom, lookupName, apply,
+    onUser, signInWithGoogle, signOutAdmin, isAdmin, onAllRooms, serverNow, removeParticipants, stopPresence, touch, setObserver, setAutoReveal, onRoom, onConnection, claimPseudo, enter, changePseudo, vote, clearVote, reveal, newRound, leave,
     get uid() { return uid; },
     get entered() { return entered; },
   };

@@ -212,6 +212,7 @@ main { max-width: 960px; margin: 0 auto; padding: 0 16px 32px; }
 .button-small { padding: 6px 12px; font-size: 0.925rem; }
 .button-primary { background: var(--accent); color: var(--accent-text); }
 .button-ghost { background: transparent; border-color: var(--border); }
+a.button-ghost { color: var(--text); text-decoration: none; }
 .button-ghost:hover:not(:disabled) { background: var(--surface-2); }
 
 /* ---------------------------------------------------------------- Salle */

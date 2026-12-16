@@ -43,7 +43,7 @@ Le site SHALL n'utiliser que des connexions HTTPS (port 443) vers Firebase. Si l
 - **THEN** le message de connexion perdue s'affiche pendant la coupure, puis disparaît et la salle se met à jour
 
 ### Requirement: Règles de sécurité versionnées
-Les règles de sécurité de la base Firebase SHALL être versionnées dans le dépôt (`database.rules.json`). Elles MUST imposer, dans chaque salle, qu'un participant identifié ne modifie que sa propre présence et son propre vote, n'écrive que des valeurs de carte valides, et ne vote pas une fois les cartes révélées. Elles MUST aussi imposer l'unicité des noms de salle et refuser toute écriture qui ferait entrer, voter ou régler quoi que ce soit dans une salle absente ou mise à la corbeille.
+Les règles de sécurité de la base Firebase SHALL être versionnées dans le dépôt (`database.rules.json`). Elles MUST imposer, dans chaque salle, qu'un participant identifié ne modifie que sa propre présence et son propre vote, n'écrive que des valeurs de carte valides, et ne vote pas une fois les cartes révélées. Une salle MUST ne se lire que par son identifiant, et une réservation de nom que par sa clé exacte : seuls les administrateurs (`admins`) MUST pouvoir lister les salles. Elles MUST aussi imposer l'unicité des noms de salle et refuser toute écriture qui ferait entrer, voter ou régler quoi que ce soit dans une salle absente ou mise à la corbeille.
 
 #### Scenario: Écriture du vote d'un autre
 - **GIVEN** Marc connecté
@@ -54,6 +54,11 @@ Les règles de sécurité de la base Firebase SHALL être versionnées dans le d
 - **GIVEN** la salle « Produit » dans la corbeille
 - **WHEN** un navigateur tente d'y écrire un vote ou une présence
 - **THEN** la base refuse l'écriture
+
+#### Scenario: Lister les salles des autres
+- **GIVEN** un navigateur connecté, non administrateur
+- **WHEN** il tente de lire `rooms` ou `roomNames`
+- **THEN** la base refuse la lecture
 
 ### Requirement: Mise en page sur téléphone
 Sur un écran de moins de 760 px de large, la salle SHALL afficher dans cet ordre : le jeu de cartes (avec le choix « Je vote / J'observe »), les résultats une fois révélés, la liste des présents avec « Révéler », « Nouveau vote » et « Partager le lien », puis l'encadré « Observateurs » s'il y en a. Sur un écran plus large, la mise en page MUST NOT changer. À la révélation, chaque participant dont le navigateur le permet SHALL ressentir une courte vibration (au plus 200 ms) ; les navigateurs sans vibration (notamment Safari sur iPhone) SHALL fonctionner normalement, sans message d'erreur. Aucune vibration MUST NOT avoir lieu au chargement de la page si les cartes sont déjà révélées.

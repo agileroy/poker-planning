@@ -3,7 +3,8 @@
 // Une page n'ouvre qu'une salle : en changer recharge la page (voir ui.js).
 
 import { launchConfetti } from './confetti.js?v=__VERSION__';
-import { CARDS, MESSAGES, validatePseudo, buildRoomView, cardByValue, voteCountLabel, allVotersVoted, AUTO_REVEAL_SECONDS, questionMessage, gapMessage, waitingFor, waitingMessage, HEARTBEAT_MS, SWEEP_MS, roomInfo, validateRoomName, roomNameConflict, renameRoomUpdate, trashRoomUpdate, roomHash } from './poker-core.js?v=__VERSION__';
+import { myRoomIds } from './my-rooms.js?v=__VERSION__';
+import { CARDS, MESSAGES, validatePseudo, buildRoomView, cardByValue, voteCountLabel, allVotersVoted, AUTO_REVEAL_SECONDS, questionMessage, gapMessage, waitingFor, waitingMessage, HEARTBEAT_MS, SWEEP_MS, roomInfo, validateRoomName, remoteNameConflict, renameRoomUpdate, trashRoomUpdate, roomHash } from './poker-core.js?v=__VERSION__';
 import { $, APP_NAME, SAVE_FAILED, showScreen, showFatal, toast, ask, setFlash, roomUrl, copyText } from './widgets.js?v=__VERSION__';
 
 const PSEUDO_STORAGE_KEY = 'poker-planning.pseudo';
@@ -274,8 +275,6 @@ export async function startRoom(store, roomId, { sweepMs = SWEEP_MS, heartbeatMs
 
   $('room-rename').addEventListener('click', async () => {
     if (!room || closed) return;
-    let rooms = null;
-    try { rooms = await store.getRooms(); } catch { /* la base vérifie de toute façon l'unicité */ }
     let name;
     const value = await ask({
       title: 'Renommer la salle',
@@ -285,13 +284,20 @@ export async function startRoom(store, roomId, { sweepMs = SWEEP_MS, heartbeatMs
       check: (input) => {
         const checked = validateRoomName(input);
         if (!checked.ok) return checked.error;
-        const conflict = rooms && roomNameConflict(rooms, checked.name, roomId);
-        if (conflict) return conflict;
         name = checked.name;
         return null;
       },
     });
     if (value == null || !room || closed || name === room.name) return;
+    // Les salles des autres ne sont pas chargées ici : le nom se vérifie dans sa réservation.
+    let conflict = null;
+    try {
+      conflict = await remoteNameConflict(name, { lookupName: store.lookupName, getRoom: store.getRoom }, { exceptId: roomId, mine: myRoomIds() });
+    } catch {
+      conflict = 'Vérification impossible. Vérifiez la connexion, puis réessayez.';
+    }
+    if (conflict) { toast(conflict, 'error'); return; }
+    if (!room || closed) return;
     if (!(await store.apply(renameRoomUpdate(room, name)))) toast(SAVE_FAILED, 'error');
   });
 

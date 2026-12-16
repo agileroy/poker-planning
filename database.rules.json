@@ -1,10 +1,15 @@
 {
   "rules": {
-    ".read": false,
+    ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
     ".write": false,
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
     "rooms": {
-      ".read": "auth != null",
       "$roomId": {
+        ".read": "auth != null",
         ".write": "auth != null && ((!data.exists() && newData.child('name').exists() && newData.child('createdAt').exists()) || (!newData.exists() && data.child('deletedAt').isNumber()))",
         ".validate": "($roomId.matches(/^[a-z]{4}$/) || $roomId.matches(/^[a-z0-9]{12}$/)) && newData.hasChildren(['name', 'createdAt'])",
         "name": {
@@ -93,6 +98,7 @@
     },
     "roomNames": {
       "$key": {
+        ".read": "auth != null",
         ".write": "auth != null && (!data.exists() || !newData.exists() || data.val() === newData.val())",
         ".validate": "newData.isString() && $key.length <= 200 && newData.parent().parent().child('rooms').child(newData.val()).exists()"
       }

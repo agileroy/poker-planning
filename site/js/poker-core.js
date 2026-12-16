@@ -85,6 +85,7 @@ export const ROOM_MESSAGES = Object.freeze({
   tooLong: `${ROOM_NAME_MAX_LENGTH} caractères au maximum.`,
   taken: (name) => `Une salle « ${name} » existe déjà.`,
   takenInTrash: (name) => `Une salle « ${name} » existe déjà dans la corbeille.`,
+  takenElsewhere: (name) => `Une salle « ${name} » existe déjà. Si c'est la vôtre, retrouvez-la avec « Retrouver une salle » ; sinon, choisissez un autre nom.`,
 });
 
 /** Supprime les espaces en début et fin, et réduit les espaces multiples à un seul. */
@@ -205,6 +206,36 @@ export function findRoomByName(rooms, name) {
   if (!key) return null;
   const { active, trash } = buildRoomsView(rooms);
   return [...active, ...trash].find((r) => roomNameKey(r.name) === key) ?? null;
+}
+
+/**
+ * Message quand un nom est déjà réservé par la salle `taken` (null : nom libre). Une salle
+ * connue de cet appareil est signalée active ou à la corbeille ; une autre, invisible ici,
+ * renvoie vers « Retrouver une salle ».
+ */
+export function takenNameMessage(taken, { mine }) {
+  if (!taken) return null;
+  if (!mine) return ROOM_MESSAGES.takenElsewhere(taken.name);
+  return taken.deletedAt === null ? ROOM_MESSAGES.taken(taken.name) : ROOM_MESSAGES.takenInTrash(taken.name);
+}
+
+/**
+ * Salle qui réserve ce nom dans la base (null si le nom est libre), lue par la réservation
+ * `roomNames/<clé>` : la base ne laisse pas lister les salles. `lookupName(clé)` renvoie
+ * l'identifiant réservé ou null, `getRoom(id)` le contenu brut de la salle ou null.
+ */
+export async function findRoomNamed(name, { lookupName, getRoom }, exceptId = null) {
+  const key = roomNameKey(name);
+  if (!key) return null;
+  const id = await lookupName(key);
+  if (!id || id === exceptId) return null;
+  return roomInfo(id, await getRoom(id));
+}
+
+/** Message si le nom est pris par une autre salle de la base (corbeille comprise), sinon null. */
+export async function remoteNameConflict(name, deps, { exceptId = null, mine = [] } = {}) {
+  const taken = await findRoomNamed(name, deps, exceptId);
+  return takenNameMessage(taken, { mine: Boolean(taken) && mine.includes(taken.id) });
 }
 
 /** Ne garder, d'une vue des salles, que celles connues de cet appareil. */

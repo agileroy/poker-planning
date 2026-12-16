@@ -33,10 +33,10 @@ Site statique (HTML/CSS/JavaScript, sans build) publié sur GitHub Pages ; l'ét
 
 - `site/js/poker-core.js` : logique métier pure (cartes, pseudo, vue de la salle, résultats, noms et écritures des salles), testée avec Node.js ;
 - `site/js/room-store.js` : seul module qui parle à Firebase ;
-- `site/js/ui.js` : routage (une page n'ouvre qu'une salle : en changer recharge la page, après l'avoir quittée) ; `site/js/lobby.js` : liste des salles et corbeille ; `site/js/room-ui.js` : la salle ; `site/js/widgets.js` : utilitaires d'interface ; `site/js/app.js` : point d'entrée ;
+- `site/js/ui.js` : routage (une page n'ouvre qu'une salle : en changer recharge la page, après l'avoir quittée) ; `site/js/lobby.js` : liste des salles et corbeille ; `site/js/room-ui.js` : la salle ; `site/js/widgets.js` : utilitaires d'interface ; `site/js/app.js` : point d'entrée ; `site/admin.html`, `site/js/admin-app.js` et `site/js/admin.js` : administration ;
 - `site/js/firebase-config.js` : configuration web Firebase (publique par nature) ;
 - `site/vendor/` : générateur de QR code `qrcode-generator` 1.4.4 (licence MIT) ;
-- `database.rules.json` : règles de sécurité du projet Firebase `poker-planning-vleroy`, propre au poker planning (les autres outils ont chacun leur projet), limitées aux branches `rooms` et `roomNames`. Elles sont publiées automatiquement à chaque push sur `main`, après les tests, par le job `rules` du workflow (Firebase CLI, compte de service du secret `FIREBASE_SERVICE_ACCOUNT`, projet désigné par `firebase.json` et `.firebaserc`).
+- `database.rules.json` : règles de sécurité du projet Firebase `poker-planning-vleroy`, propre au poker planning (les autres outils ont chacun leur projet), limitées aux branches `rooms`, `roomNames` et `admins`. Elles sont publiées automatiquement à chaque push sur `main`, après les tests, par le job `rules` du workflow (Firebase CLI, compte de service du secret `FIREBASE_SERVICE_ACCOUNT`, projet désigné par `firebase.json` et `.firebaserc`).
 
 ## Développement
 
@@ -55,4 +55,17 @@ Le projet suit le développement piloté par les spécifications avec [OpenSpec]
 
 L'accueil ne liste que les salles **créées, ouvertes ou retrouvées sur cet appareil** (mémorisées dans le navigateur, clé `poker-planning.my-rooms`) : les salles des autres équipes n'y apparaissent plus, la corbeille non plus. Une salle reste accessible par son lien ; « Retrouver une salle » l'ajoute à la liste à partir de son nom exact. « Retirer » l'enlève de la liste de cet appareil sans la supprimer.
 
-C'est une confidentialité d'affichage : la base reste lisible par l'application (il faut connaître tous les noms pour garantir leur unicité).
+Les règles de la base appliquent la même confidentialité : une salle ne se lit que par son identifiant (celui de son lien), et un nom réservé (`roomNames/$key`) que par sa clé exacte. Personne ne peut lister les salles des autres ni les télécharger toutes. L'accueil ne suit en temps réel que les salles de l'appareil ; l'unicité des noms se vérifie dans la réservation du nom.
+
+Toute personne qui a le lien d'une salle peut la mettre à la corbeille puis la supprimer définitivement. Les codes de 4 lettres restent courts à taper, au prix d'un secret faible (environ 457 000 codes possibles) : une salle n'est pas listée, mais un code peut être deviné en essayant.
+
+## Administration
+
+`admin.html` (lien « Administration » en bas de l'accueil) liste toutes les salles, actives et à la corbeille, et permet de les mettre à la corbeille, les restaurer ou les supprimer définitivement. Elle demande une connexion Google, et seuls les comptes inscrits dans `admins` (valeur `true`) peuvent lister les salles : les règles le vérifient.
+
+Mise en place, une seule fois :
+
+1. Dans la console Firebase du projet `poker-planning-vleroy`, **Authentication → Sign-in method** : activer **Google**, et vérifier que `agileroy.github.io` figure dans les **domaines autorisés** (onglet Paramètres).
+2. Ouvrir `admin.html` dans un navigateur qui autorise les fenêtres pop-up pour ce site, et se connecter avec Google : la page affiche l'identifiant du compte. La connexion passe obligatoirement par une fenêtre pop-up : une redirection perdrait son résultat, le site et le domaine de connexion de Firebase étant différents.
+3. Dans **Realtime Database → Données**, à la racine, ajouter l'enfant `admins`, puis sous `admins` l'enfant `<identifiant>` avec la valeur `true`. Les règles n'autorisent aucune écriture dans `admins` depuis l'application.
+4. Recharger `admin.html`.
