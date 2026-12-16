@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { tryUpdate } from './rules-simulator.mjs';
 import {
   createRoomUpdate, renameRoomUpdate, trashRoomUpdate, restoreRoomUpdate, purgeRoomUpdate,
-  newRoundUpdate, pseudoKey, roomNameKey,
+  newRoundUpdate, pseudoKey, roomNameKey, changeDeckUpdate, removeParticipantUpdate,
 } from '../site/js/poker-core.js';
 
 const read = async (name) => readFile(new URL(`../${name}`, import.meta.url), 'utf8');
@@ -39,6 +39,7 @@ const ROOM = 'produit00001';
 const OTHER = 'tech00000002';
 const JULIE = 'uid-julie';
 const MARC = 'uid-marc';
+const PAUL = 'uid-paul';
 
 /** Petite base de test : chaque écriture passe par les règles, comme dans room-store.js. */
 function database() {
@@ -167,15 +168,79 @@ test('les salles sont indépendantes : révéler l\'une ne touche pas l\'autre',
   assert.equal(t.vote(MARC, '5', 0, OTHER), true, 'Marc peut encore changer son vote dans « Tech »');
 });
 
-test('retrait d\'un inactif seulement après 20 minutes sans activité', () => {
+test('retrait d\'un inactif par quelqu\'un hors de la salle seulement après 20 minutes sans activité', () => {
   const t = database();
   t.createRoom();
   t.join(JULIE, 'Julie');
   t.join(MARC, 'Marc');
   t.tick(19 * 60 * 1000);
-  assert.equal(t.removeParticipant(JULIE, MARC), false);
+  assert.equal(t.removeParticipant(PAUL, MARC), false);
   t.tick(2 * 60 * 1000);
-  assert.equal(t.removeParticipant(JULIE, MARC), true);
+  assert.equal(t.removeParticipant(PAUL, MARC), true);
+});
+
+test('un participant de la salle peut en retirer un autre, et son pseudo est libéré', () => {
+  const t = database();
+  t.createRoom();
+  t.join(JULIE, 'Julie');
+  t.join(MARC, 'Marc');
+  assert.equal(t.set(PAUL, `rooms/${ROOM}/pseudos/${pseudoKey('Marc')}`, null), false, 'réservation d\'un présent intouchable');
+  assert.equal(t.apply(JULIE, Object.fromEntries(Object.entries(removeParticipantUpdate(t.roomData(), MARC))
+    .map(([path, value]) => [`rooms/${ROOM}/${path}`, value]))), true);
+  assert.equal(t.roomData().participants[MARC], undefined);
+  assert.equal(t.roomData().pseudos[pseudoKey('Marc')], undefined);
+  assert.equal(t.join(PAUL, 'Marc'), true, 'le pseudo est de nouveau libre');
+});
+
+test('pseudo d\'une fiche sans pseudo (connexion restée ouverte) : il peut être repris', () => {
+  const t = database();
+  t.createRoom();
+  t.join(MARC, 'Marc');
+  // Marc retiré, puis son téléphone se reconnecte : connexion sans pseudo, réservation restée.
+  t.tick(21 * 60 * 1000);
+  t.removeParticipant(JULIE, MARC);
+  t.set(MARC, `rooms/${ROOM}/participants/${MARC}/connections/c2`, true);
+  assert.equal(t.join(PAUL, 'Marc'), true);
+});
+
+test('pseudo d\'un participant en veille (sans connexion) : il peut être repris', () => {
+  const t = database();
+  t.createRoom();
+  t.join(MARC, 'Marc');
+  t.set(MARC, `rooms/${ROOM}/participants/${MARC}/connections/c1`, null);
+  assert.equal(t.join(PAUL, 'Marc'), true);
+});
+
+test('jeu de cartes : t-shirt choisi pour la salle, tour relancé, tailles acceptées', () => {
+  const t = database();
+  t.createRoom();
+  t.join(JULIE, 'Julie');
+  t.vote(JULIE, '5');
+  assert.equal(t.vote(JULIE, 'M'), true, 'valeur d\'un des deux jeux');
+  assert.equal(t.vote(JULIE, 'XXL'), false);
+  assert.equal(t.apply(JULIE, Object.fromEntries(Object.entries(changeDeckUpdate(0, 'tshirt'))
+    .map(([path, value]) => [`rooms/${ROOM}/${path}`, value]))), true);
+  assert.equal(t.roomData().settings.deck, 'tshirt');
+  assert.deepEqual(t.roomData().state, { round: 1, revealed: false });
+  assert.equal(t.roomData().votes, undefined);
+  assert.equal(t.vote(JULIE, 'XL', 1), true);
+  assert.equal(t.set(JULIE, `rooms/${ROOM}/settings/deck`, 'fibonacci'), false);
+});
+
+test('lien du ticket : adresse http(s) seulement, salle active, retiré par la corbeille', () => {
+  const t = database();
+  t.createRoom();
+  t.join(JULIE, 'Julie');
+  const story = `rooms/${ROOM}/story`;
+  assert.equal(t.set(JULIE, story, 'https://jira.exemple.fr/browse/PROJ-123'), true);
+  assert.equal(t.set(JULIE, story, 'javascript:alert(1)'), false);
+  assert.equal(t.set(JULIE, story, `https://exemple.fr/${'a'.repeat(500)}`), false);
+  assert.equal(t.set(null, story, 'https://exemple.fr'), false);
+  assert.equal(t.set(MARC, story, null), true, 'retirer le lien');
+  t.set(JULIE, story, 'https://exemple.fr/x');
+  assert.equal(t.apply(JULIE, trashRoomUpdate(ROOM)), true);
+  assert.equal(t.roomData().story, undefined);
+  assert.equal(t.set(JULIE, story, 'https://exemple.fr/y'), false, 'salle fermée');
 });
 
 test('renommer : nouveau nom réservé, ancien libéré ; nom d\'une autre salle refusé', () => {

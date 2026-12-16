@@ -6,6 +6,8 @@ import {
   INACTIVITY_MS, HEARTBEAT_MS, SWEEP_MS, isInactive, computeExtremes, voteCountLabel, allVotersVoted, AUTO_REVEAL_SECONDS, questionMessage,
   NUMERIC_SCALE, stepsBetween, computeGap, gapMessage,
   waitingFor, waitingMessage,
+  DECKS, cardsOf, deckId, changeDeckUpdate, isRankedCard, validateStoryUrl, storyLabel,
+  awayHolder, strayParticipants, removeParticipantUpdate,
 } from '../site/js/poker-core.js';
 
 const here = { c1: true };
@@ -78,11 +80,12 @@ test('liste des présents triée, avec « vous » signalé', () => {
   assert.deepEqual(view.participants.map((p) => p.isMe), [false, false, true]);
 });
 
-test('un participant sans connexion n\'est pas présent', () => {
+test('un participant sans connexion (veille) reste dans la salle, marqué absent', () => {
   const view = buildRoomView(room({
-    participants: { uJulie: { pseudo: 'Julie', connections: here }, uLea: { pseudo: 'Léa' } },
+    participants: { uJulie: { pseudo: 'Julie', connections: here }, uLea: { pseudo: 'Léa' }, uGhost: { connections: here } },
   }), 'uJulie');
-  assert.deepEqual(view.participants.map((p) => p.pseudo), ['Julie']);
+  assert.deepEqual(view.participants.map((p) => [p.pseudo, p.away]), [['Julie', false], ['Léa', true]]);
+  assert.equal(view.voterCount, 1, 'un absent sans vote n\'est pas attendu');
 });
 
 test('vote caché : les autres voient seulement qu\'il a voté', () => {
@@ -123,15 +126,32 @@ test('révélation : valeurs visibles de tous, votes figés', () => {
   assert.ok(view.results);
 });
 
-test('départ avant la révélation : seul le vote des présents compte', () => {
+test('départ avant la révélation : seul le vote des participants restés compte', () => {
   const view = buildRoomView({
     state: { round: 1, revealed: true },
-    participants: { uJulie: { pseudo: 'Julie', connections: here }, uLea: { pseudo: 'Léa', connections: {} } },
+    participants: { uJulie: { pseudo: 'Julie', connections: here } },
     votes: { uJulie: { value: '3', round: 1 }, uLea: { value: '8', round: 1 } },
   }, 'uJulie');
   assert.deepEqual(view.participants.map((p) => p.pseudo), ['Julie']);
   assert.equal(view.results.voteCount, 1);
   assert.deepEqual(view.results.distribution.map((d) => d.value), ['3']);
+});
+
+test('veille après avoir voté : le vote compte, et l\'absent ne bloque pas la révélation automatique', () => {
+  const raw = (votes) => ({
+    state: { round: 1, revealed: false },
+    participants: {
+      a: { pseudo: 'Julie', connections: here },
+      b: { pseudo: 'Marc' },            // téléphone en veille
+      c: { pseudo: 'Léa' },             // téléphone en veille, sans vote
+    },
+    votes,
+  });
+  const view = buildRoomView(raw({ a: { value: '3', round: 1 }, b: { value: '5', round: 1 } }), 'a');
+  assert.equal(view.voteCount, 2);
+  assert.equal(view.voterCount, 2);
+  assert.equal(allVotersVoted(view), true);
+  assert.equal(allVotersVoted(buildRoomView(raw({ b: { value: '5', round: 1 } }), 'a')), false, 'Julie, connectée, manque');
 });
 
 test('rechargement : le participant retrouve son vote du tour en cours', () => {
@@ -467,4 +487,93 @@ test('histogramme : position de la médiane sur les colonnes', () => {
   assert.equal(computeResults(['2', '2', '8', '8']).histogram.medianPosition, 1.5);
   assert.equal(computeResults(['3', '3']).histogram.medianPosition, null);
   assert.equal(computeResults(['?']).histogram.medianPosition, null);
+});
+
+// ---------------------------------------------------------------- Tailles de t-shirt
+
+test('deux jeux : story points par défaut, ou tailles de t-shirt', () => {
+  assert.deepEqual(cardsOf('tshirt').map((c) => c.value), ['?', 'XS', 'S', 'M', 'L', 'XL', 'scissors']);
+  assert.deepEqual(cardsOf(undefined).map((c) => c.value), CARDS.map((c) => c.value));
+  assert.equal(deckId('inconnu'), 'points');
+  assert.ok(isRankedCard('XL') && isRankedCard('3') && !isRankedCard('?'));
+  assert.ok(!isNumericCard('M'));
+  assert.deepEqual(DECKS.tshirt.scale, ['XS', 'S', 'M', 'L', 'XL']);
+});
+
+test('changer de jeu relance le tour et efface les votes', () => {
+  assert.deepEqual(changeDeckUpdate(4, 'tshirt'), { votes: null, state: { round: 5, revealed: false }, 'settings/deck': 'tshirt' });
+});
+
+test('salle en t-shirt : seuls les votes du jeu en cours comptent', () => {
+  const view = buildRoomView(room({
+    settings: { deck: 'tshirt' },
+    votes: { uJulie: { value: 'M', round: 3 }, uMarc: { value: '5', round: 3 } },
+  }), 'uJulie');
+  assert.equal(view.deck, 'tshirt');
+  assert.equal(view.voteCount, 1);
+});
+
+test('résultats en t-shirt : médiane, histogramme, écart et consensus sur les tailles', () => {
+  const r = computeResults(['S', 'M', 'XL', 'M', '?']);
+  assert.equal(r.medianLabel, 'M');
+  assert.deepEqual(r.histogram.columns.map((c) => [c.value, c.count]), [['S', 1], ['M', 2], ['L', 0], ['XL', 1], ['?', 1]]);
+  assert.equal(r.histogram.medianPosition, 1);
+  assert.equal(computeResults(['S', 'L']).medianLabel, 'S – L');
+  assert.equal(computeResults(['L', 'L']).consensus, 'L');
+  const extremes = computeExtremes([{ pseudo: 'Julie', vote: 'XS' }, { pseudo: 'Marc', vote: 'L' }, { pseudo: 'Léa', vote: 'M' }]);
+  assert.deepEqual([extremes.low.value, extremes.high.value], ['XS', 'L']);
+  assert.equal(computeGap(extremes).steps, 3);
+});
+
+// ---------------------------------------------------------------- Veille et retrait
+
+test('pseudo d\'un participant en veille : son titulaire peut être remplacé', () => {
+  const raw = {
+    pseudos: { marc: 'uMarc', julie: 'uJulie' },
+    participants: { uMarc: { pseudo: 'Marc' }, uJulie: { pseudo: 'Julie', connections: here } },
+  };
+  assert.equal(awayHolder(raw, 'marc', 'uPaul'), 'uMarc');
+  assert.equal(awayHolder(raw, 'julie', 'uPaul'), null, 'connectée');
+  assert.equal(awayHolder(raw, 'marc', 'uMarc'), null, 'soi-même');
+});
+
+test('fiches sans pseudo restées ouvertes : nettoyées après 20 minutes', () => {
+  const NOW = 1_000_000_000;
+  const raw = { participants: {
+    ghost: { connections: here, lastActive: NOW - INACTIVITY_MS - 1 },
+    fresh: { connections: here, lastActive: NOW },
+    old: { connections: here },
+    julie: { pseudo: 'Julie', connections: here },
+  } };
+  assert.deepEqual(strayParticipants(raw, 'julie', NOW), ['ghost', 'old']);
+  assert.deepEqual(strayParticipants(raw, 'ghost', NOW), ['old']);
+});
+
+test('retirer un participant libère aussi ses réservations de pseudo', () => {
+  assert.deepEqual(removeParticipantUpdate({ pseudos: { marc: 'uMarc', julie: 'uJulie', vieux: 'uMarc' } }, 'uMarc'),
+    { 'participants/uMarc': null, 'pseudos/marc': null, 'pseudos/vieux': null });
+});
+
+// ---------------------------------------------------------------- Lien du ticket
+
+test('lien du ticket : http(s) seulement, schéma ajouté au besoin, vide pour retirer', () => {
+  assert.deepEqual(validateStoryUrl('  https://jira.exemple.fr/browse/PROJ-12 '), { ok: true, url: 'https://jira.exemple.fr/browse/PROJ-12' });
+  assert.deepEqual(validateStoryUrl('jira.exemple.fr/browse/PROJ-12'), { ok: true, url: 'https://jira.exemple.fr/browse/PROJ-12' });
+  assert.deepEqual(validateStoryUrl(''), { ok: true, url: null });
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'ftp://x.fr/a', 'PROJ-12', 'https://exemple.fr/a b']) {
+    assert.equal(validateStoryUrl(bad).ok, false, bad);
+  }
+  assert.equal(validateStoryUrl(`https://exemple.fr/${'a'.repeat(500)}`).ok, false);
+});
+
+test('lien du ticket : clé du ticket, sinon domaine et chemin', () => {
+  assert.equal(storyLabel('https://acme.atlassian.net/browse/PROJ-123'), 'PROJ-123');
+  assert.equal(storyLabel('https://dev.azure.com/acme/_workitems/edit/42'), 'dev.azure.com/acme/_workitems/edit/42');
+  assert.equal(storyLabel('https://www.exemple.fr/'), 'exemple.fr');
+});
+
+test('lien du ticket dans la vue : seulement une adresse http(s)', () => {
+  assert.equal(buildRoomView(room({ story: 'https://exemple.fr/PROJ-1' }), 'uJulie').story, 'https://exemple.fr/PROJ-1');
+  assert.equal(buildRoomView(room({ story: 'javascript:alert(1)' }), 'uJulie').story, null);
+  assert.equal(buildRoomView(room(), 'uJulie').story, null);
 });

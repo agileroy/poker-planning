@@ -11,13 +11,16 @@ import {
 import {
   getDatabase, ref, onValue, get, push, set, update, remove, onDisconnect, runTransaction, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-database.js';
-import { pseudoKey, newRoundUpdate } from './poker-core.js?v=__VERSION__';
+import { pseudoKey, newRoundUpdate, changeDeckUpdate, removeParticipantUpdate, awayHolder } from './poker-core.js?v=__VERSION__';
 
 
-/** Identifiants des participants présents (au moins une connexion ouverte). */
+/**
+ * Identifiants des participants qui tiennent leur pseudo : connectés (au moins une connexion
+ * ouverte) et avec un pseudo. Une connexion sans pseudo (fiche fantôme) ne bloque pas le pseudo.
+ */
 function presentUids(raw) {
   return new Set(Object.entries(raw?.participants ?? {})
-    .filter(([, p]) => p?.connections && Object.keys(p.connections).length > 0)
+    .filter(([, p]) => typeof p?.pseudo === 'string' && p?.connections && Object.keys(p.connections).length > 0)
     .map(([uid]) => uid));
 }
 
@@ -155,12 +158,21 @@ export function createRoomStore(firebaseConfig) {
     return set(ref(db, `${ROOM}/participants/${uid}/lastActive`), serverTimestamp()).catch(() => {});
   }
 
-  /** Réserve un pseudo (transaction). Renvoie true si réservé, false s'il est pris. */
+  /**
+   * Réserve un pseudo (transaction). Renvoie true si réservé, false s'il est pris.
+   * Si son titulaire est absent (même personne sur un autre appareil, téléphone en veille),
+   * sa fiche est retirée pour ne pas afficher deux fois le même pseudo.
+   */
   async function claimPseudo(pseudo) {
     const present = presentUids(lastRoom);
+    const key = pseudoKey(pseudo);
+    const replaced = awayHolder(lastRoom, key, uid);
     try {
-      const result = await runTransaction(ref(db, `${ROOM}/pseudos/${pseudoKey(pseudo)}`), (owner) =>
+      const result = await runTransaction(ref(db, `${ROOM}/pseudos/${key}`), (owner) =>
         owner === null || owner === uid || !present.has(owner) ? uid : undefined);
+      if (result.committed && replaced) {
+        await remove(ref(db, `${ROOM}/participants/${replaced}`)).catch(() => {});
+      }
       return result.committed;
     } catch {
       return false; // refusé par les règles : réservé par un participant présent
@@ -175,6 +187,24 @@ export function createRoomStore(firebaseConfig) {
       entered = true;
       if (connected) await openPresence();
     }
+  }
+
+  /** Change le jeu de cartes de la salle ; le tour recommence (votes effacés). */
+  function setDeck(round, deck) {
+    touch();
+    return update(ref(db, ROOM), changeDeckUpdate(round, deck)).then(() => true, () => false);
+  }
+
+  /** Lien du ticket estimé, pour toute la salle (null : le retirer). */
+  function setStory(url) {
+    touch();
+    return set(ref(db, `${ROOM}/story`), url).then(() => true, () => false);
+  }
+
+  /** Retire un autre participant de la salle et libère son pseudo. */
+  function removeParticipant(other) {
+    touch();
+    return update(ref(db, ROOM), removeParticipantUpdate(lastRoom, other)).then(() => true, () => false);
   }
 
   /** Active ou désactive la révélation automatique pour toute la salle. */
@@ -242,15 +272,21 @@ export function createRoomStore(firebaseConfig) {
     return results.filter(Boolean).length;
   }
 
-  /** Le participant a été retiré par un autre : ne plus rouvrir sa présence. */
+  /**
+   * Le participant a été retiré par un autre : ne plus rouvrir sa présence, et effacer ses
+   * connexions (une reconnexion a pu en recréer une, qui sinon resterait sans pseudo).
+   */
   async function stopPresence() {
     entered = false;
-    await Promise.all(myConnections.splice(0).map((connectionRef) => onDisconnect(connectionRef).cancel().catch(() => {})));
+    await Promise.all(myConnections.splice(0).map(async (connectionRef) => {
+      await onDisconnect(connectionRef).cancel().catch(() => {});
+      await remove(connectionRef).catch(() => {});
+    }));
   }
 
   return {
     start, useRoom, watchRoom, getRoom, lookupName, apply,
-    onUser, signInWithGoogle, signOutAdmin, isAdmin, onAllRooms, serverNow, removeParticipants, stopPresence, touch, setObserver, setAutoReveal, onRoom, onConnection, claimPseudo, enter, changePseudo, vote, clearVote, reveal, newRound, leave,
+    onUser, signInWithGoogle, signOutAdmin, isAdmin, onAllRooms, serverNow, removeParticipants, removeParticipant, setDeck, setStory, stopPresence, touch, setObserver, setAutoReveal, onRoom, onConnection, claimPseudo, enter, changePseudo, vote, clearVote, reveal, newRound, leave,
     get uid() { return uid; },
     get entered() { return entered; },
   };

@@ -42,7 +42,7 @@
             ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($roomId).child('state/revealed').val() !== true && (!newData.exists() || (root.child('rooms').child($roomId).child('name').exists() && !root.child('rooms').child($roomId).child('deletedAt').exists()))",
             ".validate": "newData.hasChildren(['value', 'round']) && ((root.child('rooms').child($roomId).child('state').exists() && newData.child('round').val() === root.child('rooms').child($roomId).child('state/round').val()) || (!root.child('rooms').child($roomId).child('state').exists() && newData.child('round').val() === 0))",
             "value": {
-              ".validate": "newData.isString() && newData.val().matches(/^(\\?|0|1|2|3|5|8|scissors)$/)"
+              ".validate": "newData.isString() && newData.val().matches(/^(\\?|0|1|2|3|5|8|XS|S|M|L|XL|scissors)$/)"
             },
             "round": {
               ".validate": "newData.isNumber()"
@@ -55,7 +55,7 @@
         "participants": {
           ".write": "auth != null && !newData.exists() && newData.parent().child('deletedAt').isNumber()",
           "$uid": {
-            ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || (root.child('rooms').child($roomId).child('name').exists() && !root.child('rooms').child($roomId).child('deletedAt').exists()))) || (!newData.exists() && (!data.child('lastActive').exists() || data.child('lastActive').val() < now - 1200000)))",
+            ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || (root.child('rooms').child($roomId).child('name').exists() && !root.child('rooms').child($roomId).child('deletedAt').exists()))) || (!newData.exists() && (!data.child('lastActive').exists() || data.child('lastActive').val() < now - 1200000 || root.child('rooms').child($roomId).child('participants').child(auth.uid).child('pseudo').exists())))",
             "lastActive": {
               ".validate": "newData.isNumber() && newData.val() === now"
             },
@@ -80,6 +80,10 @@
             ".write": "auth != null && root.child('rooms').child($roomId).child('name').exists() && !root.child('rooms').child($roomId).child('deletedAt').exists()",
             ".validate": "newData.isBoolean()"
           },
+          "deck": {
+            ".write": "auth != null && root.child('rooms').child($roomId).child('name').exists() && !root.child('rooms').child($roomId).child('deletedAt').exists()",
+            ".validate": "newData.isString() && newData.val().matches(/^(points|tshirt)$/)"
+          },
           "$other": {
             ".validate": false
           }
@@ -87,9 +91,13 @@
         "pseudos": {
           ".write": "auth != null && !newData.exists() && newData.parent().child('deletedAt').isNumber()",
           "$key": {
-            ".write": "auth != null && ((newData.val() === auth.uid && root.child('rooms').child($roomId).child('name').exists() && !root.child('rooms').child($roomId).child('deletedAt').exists() && (!data.exists() || data.val() === auth.uid || !root.child('rooms').child($roomId).child('participants').child(data.val()).child('connections').exists())) || (!newData.exists() && data.val() === auth.uid))",
+            ".write": "auth != null && ((newData.val() === auth.uid && root.child('rooms').child($roomId).child('name').exists() && !root.child('rooms').child($roomId).child('deletedAt').exists() && (!data.exists() || data.val() === auth.uid || !root.child('rooms').child($roomId).child('participants').child(data.val()).child('connections').exists() || !root.child('rooms').child($roomId).child('participants').child(data.val()).child('pseudo').exists())) || (!newData.exists() && (data.val() === auth.uid || !newData.parent().parent().child('participants').child(data.val()).child('pseudo').exists())))",
             ".validate": "newData.isString() && $key.length <= 200"
           }
+        },
+        "story": {
+          ".write": "auth != null && ((newData.exists() && root.child('rooms').child($roomId).child('name').exists() && !root.child('rooms').child($roomId).child('deletedAt').exists()) || (!newData.exists() && (newData.parent().child('deletedAt').isNumber() || root.child('rooms').child($roomId).child('name').exists() && !root.child('rooms').child($roomId).child('deletedAt').exists())))",
+          ".validate": "newData.isString() && newData.val().length <= 500 && newData.val().matches(/^https?:\\/\\/[^\\s]+$/)"
         },
         "$other": {
           ".validate": false

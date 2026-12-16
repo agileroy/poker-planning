@@ -4,7 +4,12 @@ Poker planning des équipes, une salle par équipe, sans publicité.
 
 **Site : https://agileroy.github.io/poker-planning/**
 
-Cartes : `?` · `0` · `1` · `2` · `3` · `5` · `8` · ✂️ (ciseaux : story à découper)
+Cartes, au choix de la salle :
+
+- **Points** : `?` · `0` · `1` · `2` · `3` · `5` · `8` · ✂️ (ciseaux : story à découper)
+- **T-shirt** : `?` · `XS` · `S` · `M` · `L` · `XL` · ✂️
+
+Changer de jeu relance le tour (votes effacés).
 
 ## Fonctionnement
 
@@ -13,7 +18,9 @@ Cartes : `?` · `0` · `1` · `2` · `3` · `5` · `8` · ✂️ (ciseaux : stor
 - Les salles supprimées passent par une **corbeille** : la salle se ferme et se vide pour ses présents ; on peut la restaurer (même lien, même QR code) ou la supprimer définitivement.
 - **Copier le lien** en un clic, depuis la salle ou depuis la liste des salles. Sur ordinateur, un **QR code** de la salle permet aussi de la rejoindre depuis un téléphone (clic pour l'agrandir) ; sur téléphone, **Partager le lien**.
 - Le pseudo est **unique** dans chaque salle et **mémorisé** dans le navigateur pour toutes les salles ; « Changer de pseudo » permet d'en changer.
-- La liste des **présents** se met à jour en temps réel.
+- La liste des **présents** se met à jour en temps réel. Un participant dont le téléphone se met en veille ou dont l'ordinateur se verrouille **reste** dans la liste, marqué « hors ligne » : son vote compte, et sans vote il n'est pas attendu. Il revient tout seul au réveil.
+- **Gérer** (panneau « Présents ») : n'importe quel participant peut retirer quelqu'un de la salle (doublon, personne partie) ; son pseudo est libéré et il peut revenir avec le lien.
+- **Lien du ticket estimé**, sous le nom de la salle : ajouté par n'importe quel participant, cliquable pour tous (adresses http(s) seulement ; la clé du ticket, « PROJ-123 », est affichée quand l'adresse en contient une).
 - Les votes des autres restent **cachés** (carte de dos) jusqu'à ce que quelqu'un clique sur **Révéler**. On peut changer ou retirer son vote jusque-là ; après, les votes sont figés.
 - **Nouveau vote** efface tous les votes et recommence un tour, pour tout le monde.
 - **Quitter**, ou revenir à la liste (« Toutes les salles », bouton Précédent), retire de la salle ; les participants inactifs depuis plus de 20 minutes (onglet oublié) sont retirés automatiquement.

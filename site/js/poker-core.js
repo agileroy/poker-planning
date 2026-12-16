@@ -1,19 +1,52 @@
 // Logique métier pure du poker planning : aucune dépendance au DOM ni à Firebase.
 // Importée telle quelle par l'interface (navigateur) et par les tests (Node.js).
 
-/** Jeu de cartes, dans l'ordre d'affichage. `value` est la valeur stockée en base. */
-export const CARDS = Object.freeze([
-  { value: '?', label: '?' },
-  { value: '0', label: '0' },
-  { value: '1', label: '1' },
-  { value: '2', label: '2' },
-  { value: '3', label: '3' },
-  { value: '5', label: '5' },
-  { value: '8', label: '8' },
-  { value: 'scissors', label: '✂', alt: 'Ciseaux : story à découper' },
-]);
+const QUESTION_CARD = Object.freeze({ value: '?', label: '?' });
+const SCISSORS_CARD = Object.freeze({ value: 'scissors', label: '✂', alt: 'Ciseaux : story à découper' });
 
-export const CARD_VALUES = Object.freeze(CARDS.map((card) => card.value));
+/**
+ * Jeux de cartes, choisis pour toute la salle (`settings/deck`). `scale` : cartes ordonnées, du plus
+ * petit au plus grand, qui comptent pour la médiane, les écarts et le consensus. Les valeurs des
+ * deux jeux sont distinctes : un vote suffit à savoir de quel jeu il vient.
+ */
+export const DECKS = Object.freeze({
+  points: Object.freeze({
+    id: 'points',
+    label: 'Story points',
+    shortLabel: 'Points',
+    scale: Object.freeze(['0', '1', '2', '3', '5', '8']),
+  }),
+  tshirt: Object.freeze({
+    id: 'tshirt',
+    label: 'Tailles de t-shirt',
+    shortLabel: 'T-shirt',
+    scale: Object.freeze(['XS', 'S', 'M', 'L', 'XL']),
+  }),
+});
+export const DEFAULT_DECK = 'points';
+export const DECK_IDS = Object.freeze(Object.keys(DECKS));
+
+function deckCards(deck) {
+  return Object.freeze([QUESTION_CARD, ...deck.scale.map((value) => Object.freeze({ value, label: value })), SCISSORS_CARD]);
+}
+const CARDS_BY_DECK = Object.freeze(Object.fromEntries(DECK_IDS.map((id) => [id, deckCards(DECKS[id])])));
+
+/** Identifiant de jeu valide (jeu par défaut sinon). */
+export function deckId(raw) {
+  return DECK_IDS.includes(raw) ? raw : DEFAULT_DECK;
+}
+
+/** Cartes d'un jeu, dans l'ordre d'affichage. `value` est la valeur stockée en base. */
+export function cardsOf(id) {
+  return CARDS_BY_DECK[deckId(id)];
+}
+
+/** Jeu de cartes par défaut (story points). */
+export const CARDS = cardsOf(DEFAULT_DECK);
+
+/** Toutes les valeurs de carte acceptées, tous jeux confondus (même liste dans database.rules.json). */
+export const CARD_VALUES = Object.freeze([...new Set(DECK_IDS.flatMap((id) => cardsOf(id).map((card) => card.value)))]);
+const ALL_CARDS = Object.freeze(CARD_VALUES.map((value) => DECK_IDS.map((id) => cardsOf(id).find((c) => c.value === value)).find(Boolean)));
 export const SCISSORS = 'scissors';
 export const PSEUDO_MAX_LENGTH = 20;
 /** Délai au-delà duquel un participant sans action est inactif (même valeur dans database.rules.json). */
@@ -27,18 +60,30 @@ export const MESSAGES = Object.freeze({
   pseudoLength: `Choisissez un pseudo de 1 à ${PSEUDO_MAX_LENGTH} caractères`,
   pseudoTaken: 'Ce pseudo est déjà utilisé, choisissez-en un autre',
   kicked: 'Vous avez été retiré de la salle pour inactivité',
+  removed: 'Un participant vous a retiré de la salle',
 });
 
 export function isValidCard(value) {
   return CARD_VALUES.includes(value);
 }
 
+/** Carte chiffrée du jeu « story points ». */
 export function isNumericCard(value) {
-  return isValidCard(value) && /^\d+$/.test(value);
+  return DECKS.points.scale.includes(value);
+}
+
+/** Échelle ordonnée qui contient cette carte, ou null (« ? », ciseaux, valeur inconnue). */
+export function scaleOf(value) {
+  return DECK_IDS.map((id) => DECKS[id].scale).find((scale) => scale.includes(value)) ?? null;
+}
+
+/** Carte qui a un rang sur une échelle (chiffre ou taille) : compte pour la médiane et les écarts. */
+export function isRankedCard(value) {
+  return scaleOf(value) !== null;
 }
 
 export function cardByValue(value) {
-  return CARDS.find((card) => card.value === value) ?? null;
+  return ALL_CARDS.find((card) => card.value === value) ?? null;
 }
 
 // ---------------------------------------------------------------- Pseudo
@@ -275,6 +320,7 @@ export function trashRoomUpdate(roomId) {
     [`${base}/votes`]: null,
     [`${base}/participants`]: null,
     [`${base}/pseudos`]: null,
+    [`${base}/story`]: null,
   };
 }
 
@@ -288,6 +334,52 @@ export function purgeRoomUpdate(room) {
   };
 }
 
+// ---------------------------------------------------------------- Ticket estimé
+
+export const STORY_URL_MAX_LENGTH = 500;
+export const STORY_MESSAGES = Object.freeze({
+  invalid: 'Collez l\'adresse du ticket, par exemple https://jira.exemple.fr/browse/PROJ-123',
+  tooLong: `${STORY_URL_MAX_LENGTH} caractères au maximum.`,
+});
+
+/** Adresse http(s) acceptable pour un lien cliquable, ou null. Rien d'autre (javascript:, data:…). */
+function safeHttpUrl(raw) {
+  if (typeof raw !== 'string' || raw.length > STORY_URL_MAX_LENGTH || /\s/.test(raw)) return null;
+  try {
+    const url = new URL(raw);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Vérifie le lien du ticket saisi. Vide : { ok, url: null } (retire le lien). Sans « https:// »
+ * (« jira.exemple.fr/browse/X »), il est ajouté. Renvoie { ok, url } ou { ok: false, error }.
+ */
+export function validateStoryUrl(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return { ok: true, url: null };
+  if (text.length > STORY_URL_MAX_LENGTH) return { ok: false, error: STORY_MESSAGES.tooLong };
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
+  const url = safeHttpUrl(withScheme);
+  if (!url || !/\./.test(new URL(url).hostname)) return { ok: false, error: STORY_MESSAGES.invalid };
+  if (url.length > STORY_URL_MAX_LENGTH) return { ok: false, error: STORY_MESSAGES.tooLong };
+  return { ok: true, url };
+}
+
+/**
+ * Texte court du lien : la clé du ticket si l'adresse en contient une (« PROJ-123 »),
+ * sinon le domaine et le chemin, tronqués.
+ */
+export function storyLabel(url) {
+  const parsed = new URL(url);
+  const key = decodeURIComponent(parsed.pathname + parsed.search).match(/\b[A-Z][A-Z0-9_]+-\d+\b/);
+  if (key) return key[0];
+  const text = (parsed.hostname.replace(/^www\./, '') + parsed.pathname).replace(/\/$/, '');
+  return text.length > 48 ? `${text.slice(0, 47)}…` : text;
+}
+
 // ---------------------------------------------------------------- Tours
 
 /** Écritures groupées du « Nouveau vote » : efface tous les votes et passe au tour suivant. */
@@ -296,6 +388,14 @@ export function newRoundUpdate(currentRound) {
     votes: null,
     state: { round: (Number.isInteger(currentRound) ? currentRound : 0) + 1, revealed: false },
   };
+}
+
+/**
+ * Changement de jeu de cartes pour toute la salle (écriture relative à la salle) : les votes
+ * de l'ancien jeu n'ont plus de sens, le tour recommence donc, comme « Nouveau vote ».
+ */
+export function changeDeckUpdate(currentRound, deck) {
+  return { ...newRoundUpdate(currentRound), 'settings/deck': deckId(deck) };
 }
 
 // ---------------------------------------------------------------- Vue de la salle
@@ -318,14 +418,18 @@ export function buildRoomView(raw, myUid, now = Date.now()) {
   const round = Number.isInteger(state.round) ? state.round : 0;
   const revealed = state.revealed === true;
   const votes = raw?.votes ?? {};
+  const deck = deckId(raw?.settings?.deck);
+  const deckValues = cardsOf(deck).map((card) => card.value);
 
   const voteOf = (uid) => {
     const vote = votes[uid];
-    return vote && vote.round === round && isValidCard(vote.value) ? vote.value : null;
+    return vote && vote.round === round && deckValues.includes(vote.value) ? vote.value : null;
   };
 
+  // Un participant reste dans la salle tant qu'il ne l'a pas quittée ni n'en a été retiré,
+  // même sans connexion ouverte (téléphone en veille, ordinateur verrouillé) : il est alors « absent ».
   const participants = Object.entries(raw?.participants ?? {})
-    .filter(([, participant]) => isPresent(participant) && typeof participant.pseudo === 'string')
+    .filter(([, participant]) => typeof participant?.pseudo === 'string')
     .map(([uid, participant]) => {
       const isMe = uid === myUid;
       const observer = participant.observer === true;
@@ -335,6 +439,7 @@ export function buildRoomView(raw, myUid, now = Date.now()) {
         pseudo: participant.pseudo,
         observer,
         isMe,
+        away: !isMe && !isPresent(participant),
         hasVoted: value !== null,
         vote: revealed || isMe ? value : null,
         inactive: !isMe && isInactive(participant, now),
@@ -344,6 +449,7 @@ export function buildRoomView(raw, myUid, now = Date.now()) {
 
   const voters = participants.filter((p) => p.hasVoted);
   const me = participants.find((p) => p.isMe) ?? null;
+  const expected = expectedVoters(participants);
 
   let results = null;
   if (revealed) {
@@ -366,19 +472,59 @@ export function buildRoomView(raw, myUid, now = Date.now()) {
     round,
     revealed,
     autoReveal: raw?.settings?.autoReveal === true,
+    story: safeHttpUrl(raw?.story),
+    deck,
     participants,
     voters: participants.filter((p) => !p.observer),
     observers: participants.filter((p) => p.observer),
     me,
     myVote: me ? me.vote : voteOf(myUid),
     voteCount: voters.length,
-    voterCount: participants.filter((p) => !p.observer).length,
+    voterCount: expected.length,
     observerCount: participants.filter((p) => p.observer).length,
     inactive: participants.filter((p) => p.inactive),
     canVote: !revealed && !(me?.observer),
     canReveal: !revealed && voters.length > 0,
     results,
   };
+}
+
+/**
+ * Votants attendus : les votants connectés, et les absents (en veille) qui ont déjà voté.
+ * Un absent sans vote n'empêche ni la révélation automatique, ni n'apparaît dans « En attente de ».
+ */
+export function expectedVoters(participants) {
+  return participants.filter((p) => !p.observer && (!p.away || p.hasVoted));
+}
+
+/**
+ * Fiches à nettoyer par n'importe quel navigateur présent : fiches sans pseudo (connexion restée
+ * ouverte après un retrait) sans activité depuis plus de INACTIVITY_MS. Jamais la sienne.
+ */
+export function strayParticipants(raw, myUid, now = Date.now()) {
+  return Object.entries(raw?.participants ?? {})
+    .filter(([uid, p]) => uid !== myUid && typeof p?.pseudo !== 'string' && isInactive(p, now))
+    .map(([uid]) => uid);
+}
+
+/**
+ * Titulaire du pseudo qui peut être remplacé par un nouvel arrivant : sa fiche existe mais n'a plus
+ * de connexion (même personne sur un autre appareil, ou téléphone en veille). Renvoie son uid, sinon null.
+ */
+export function awayHolder(raw, key, myUid) {
+  const owner = raw?.pseudos?.[key];
+  if (typeof owner !== 'string' || owner === myUid) return null;
+  const participant = raw?.participants?.[owner];
+  return participant && !isPresent(participant) ? owner : null;
+}
+
+/** Écritures (relatives à la salle) qui retirent un participant et libèrent son pseudo. */
+export function removeParticipantUpdate(raw, uid) {
+  const update = { [`participants/${uid}`]: null };
+  for (const [key, owner] of Object.entries(raw?.pseudos ?? {})) {
+    if (owner === uid) update[`pseudos/${key}`] = null;
+  }
+  return update;
 }
 
 const listFormatter = new Intl.ListFormat('fr', { style: 'long', type: 'conjunction' });
@@ -398,7 +544,7 @@ export const WAITING_MIN_RATIO = 0.75;
 /** Pseudos des votants présents encore sans vote, quand il est utile de les nommer ; sinon liste vide. */
 export function waitingFor(view) {
   if (view.revealed) return [];
-  const voters = view.participants.filter((p) => !p.observer);
+  const voters = expectedVoters(view.participants);
   const missing = voters.filter((p) => !p.hasVoted);
   const ratio = voters.length ? (voters.length - missing.length) / voters.length : 0;
   if (voters.length < WAITING_MIN_VOTERS || ratio < WAITING_MIN_RATIO || missing.length === 0) return [];
@@ -412,7 +558,7 @@ export function waitingMessage(pseudos) {
 
 /** Révélation automatique possible : cartes cachées et chaque votant présent (hors observateurs) a voté. */
 export function allVotersVoted(view) {
-  const voters = view.participants.filter((p) => !p.observer);
+  const voters = expectedVoters(view.participants);
   return !view.revealed && voters.length > 0 && voters.every((p) => p.hasVoted);
 }
 
@@ -437,13 +583,19 @@ export function isInactive(participant, now) {
 // ---------------------------------------------------------------- Résultats
 
 /** Échelle des cartes chiffrées, pour compter les crans d'écart. */
-export const NUMERIC_SCALE = Object.freeze(CARDS.map((c) => c.value).filter(isNumericCard));
+export const NUMERIC_SCALE = DECKS.points.scale;
 /** Écart à partir duquel les deux camps sont invités à s'expliquer. */
 export const GAP_MIN_STEPS = 2;
 
-/** Nombre de crans entre deux cartes chiffrées sur l'échelle 0, 1, 2, 3, 5, 8. */
+/** Nombre de crans entre deux cartes de la même échelle (0, 1, 2, 3, 5, 8 ou XS, S, M, L, XL). */
 export function stepsBetween(a, b) {
-  return Math.abs(NUMERIC_SCALE.indexOf(b) - NUMERIC_SCALE.indexOf(a));
+  const scale = scaleOf(a) ?? NUMERIC_SCALE;
+  return Math.abs(scale.indexOf(b) - scale.indexOf(a));
+}
+
+/** Rang d'une carte sur son échelle (0 pour la plus petite). */
+function rankOf(value) {
+  return scaleOf(value)?.indexOf(value) ?? -1;
 }
 
 /** Écart important entre le vote le plus bas et le plus haut, ou null. */
@@ -470,12 +622,12 @@ export function gapMessage({ low, high }) {
  * @param {{pseudo: string, vote: string|null}[]} voters
  */
 export function computeExtremes(voters) {
-  const numeric = voters.filter((v) => isNumericCard(v.vote));
-  const values = [...new Set(numeric.map((v) => Number(v.vote)))].sort((a, b) => a - b);
+  const numeric = voters.filter((v) => isRankedCard(v.vote));
+  const values = [...new Set(numeric.map((v) => v.vote))].sort((a, b) => rankOf(a) - rankOf(b));
   if (values.length < 2) return null;
   const pick = (value) => ({
-    value: String(value),
-    pseudos: numeric.filter((v) => Number(v.vote) === value).map((v) => v.pseudo)
+    value,
+    pseudos: numeric.filter((v) => v.vote === value).map((v) => v.pseudo)
       .sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' })),
   });
   return { low: pick(values[0]), high: pick(values.at(-1)) };
@@ -511,11 +663,12 @@ export function formatMedian(median) {
  */
 export function computeHistogram(distribution, median) {
   const countOf = (value) => distribution.find((e) => e.value === value)?.count ?? 0;
-  const played = NUMERIC_SCALE.filter((value) => countOf(value) > 0);
+  const fullScale = scaleOf(distribution.find((e) => isRankedCard(e.value))?.value) ?? NUMERIC_SCALE;
+  const played = fullScale.filter((value) => countOf(value) > 0);
   const scale = played.length
-    ? NUMERIC_SCALE.slice(NUMERIC_SCALE.indexOf(played[0]), NUMERIC_SCALE.indexOf(played.at(-1)) + 1)
+    ? fullScale.slice(fullScale.indexOf(played[0]), fullScale.indexOf(played.at(-1)) + 1)
     : [];
-  const others = distribution.filter((e) => !isNumericCard(e.value)).map((e) => e.value);
+  const others = distribution.filter((e) => !isRankedCard(e.value)).map((e) => e.value);
   const maxCount = Math.max(0, ...distribution.map((e) => e.count));
   const column = (value, numeric) => {
     const count = countOf(value);
@@ -538,16 +691,22 @@ export function computeHistogram(distribution, median) {
 /** Résultats d'un tour révélé, à partir de la liste des valeurs votées. */
 export function computeResults(values) {
   const valid = values.filter(isValidCard);
+  // Jeu des votes : celui de la première carte classée (un tour n'en mélange jamais deux).
+  const scale = scaleOf(valid.find(isRankedCard)) ?? NUMERIC_SCALE;
+  const deck = DECK_IDS.find((id) => DECKS[id].scale === scale) ?? DEFAULT_DECK;
 
-  const distribution = CARDS
+  const distribution = cardsOf(deck)
     .map((card) => ({ value: card.value, label: card.label, count: valid.filter((v) => v === card.value).length }))
     .filter((entry) => entry.count > 0);
 
-  const numbers = valid.filter(isNumericCard).map(Number);
-  const median = computeMedian(numbers);
+  // Médiane sur les rangs, rendue en cartes (nombres pour les story points, tailles sinon).
+  const ranks = valid.filter((v) => scale.includes(v)).map((v) => scale.indexOf(v));
+  const medianRanks = computeMedian(ranks);
+  const asCard = (rank) => (deck === 'points' ? Number(scale[rank]) : scale[rank]);
+  const median = medianRanks && { low: asCard(medianRanks.low), high: asCard(medianRanks.high) };
 
   const allSame = valid.length >= 2 && valid.every((v) => v === valid[0]);
-  const consensus = allSame && isNumericCard(valid[0]) ? valid[0] : null;
+  const consensus = allSame && isRankedCard(valid[0]) ? valid[0] : null;
 
   return {
     voteCount: valid.length,

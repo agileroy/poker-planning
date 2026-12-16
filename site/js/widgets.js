@@ -61,7 +61,7 @@ export function showFlash() {
  * Confirmation (sans `label`) ou saisie (avec `label`). `check(value)` renvoie un
  * message d'erreur pour garder la boîte ouverte. Résout la valeur, true, ou null si annulé.
  */
-export function ask({ title, text = '', label, value = '', ok, check }) {
+export function ask({ title, text = '', label, value = '', ok, check, maxLength = 50, placeholder = '', type = 'text' }) {
   const dialog = $('ask');
   const form = $('ask-form');
   const input = $('ask-input');
@@ -72,6 +72,9 @@ export function ask({ title, text = '', label, value = '', ok, check }) {
   $('ask-field').hidden = !label;
   $('ask-label').textContent = label ?? '';
   $('ask-ok').textContent = ok;
+  input.maxLength = maxLength;
+  input.placeholder = placeholder;
+  input.type = type;
   input.value = value;
   error.textContent = '';
 
